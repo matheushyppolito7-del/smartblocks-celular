@@ -32,8 +32,17 @@
   async function guardar(p) {
     try { const c = await caches.open(CACHE); await c.put("pacote.json", new Response(JSON.stringify(p), { headers: { "Content-Type": "application/json" } })); } catch (e) { /* sem cache */ }
   }
+  // 27/11 ("travar menos", etapa 1 — só no canal de teste ?app=nova): com o App guardado, abre NA HORA e confere a versão por trás;
+  // se houver versão nova, baixa e guarda para a próxima abertura (sem esperar o servidor para abrir).
+  async function atualizarPorTras(velho) {
+    try { const v = await api({ acao: "versaoApp" }, 20000); if (!v || !v.versao || v.versao === velho.versao) return;
+      const r = await api({ acao: "baixarApp" }, 60000); if (!r || !r.gz) return;
+      await guardar({ versao: r.versao, arquivos: JSON.parse(await ungzip(r.gz)).arquivos, baixado_em: new Date().toISOString() }); window.SB_VERSAO_GUARDADA = r.versao;
+    } catch (e) { /* sem internet: fica a guardada */ }
+  }
   async function pacoteAtual() {
     const velho = await guardado();
+    if (velho && canal === "nova") { setTimeout(() => atualizarPorTras(velho), 3000); return velho; }
     let v = null; try { v = await api({ acao: "versaoApp" }, velho ? 5000 : 20000); } catch (e) { v = null; }
     if (velho && (!v || v.versao === velho.versao)) return velho;           // sem internet ou já é a última
     msg(velho ? "Atualizando o App…" : "Baixando o App (só na primeira vez)…");
